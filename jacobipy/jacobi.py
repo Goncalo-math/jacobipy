@@ -1,6 +1,8 @@
+import matplotlib.pyplot as plt
+import numpy as np
 import sympy as sp
 from sympy import Matrix, shape
-
+from scipy.optimize import root
 
 class jacobi:
     def __init__(self, dim, Lambda, E, coords):
@@ -70,8 +72,10 @@ class jacobi:
         for a in range(self.dim):
             term += (
                 self.Lambda[i, a] * sp.diff(self.Lambda[j, k], self.coords[a])
-                + self.Lambda[j, a] * sp.diff(self.Lambda[k, i], self.coords[a])
-                + self.Lambda[k, a] * sp.diff(self.Lambda[i, j], self.coords[a])
+                + self.Lambda[j, a] *
+                sp.diff(self.Lambda[k, i], self.coords[a])
+                + self.Lambda[k, a] *
+                sp.diff(self.Lambda[i, j], self.coords[a])
             )
 
         term += (
@@ -330,6 +334,12 @@ class poisson(jacobi):
         coords : list or tuple
             The coordinate variables.
         """
+
+        if sp.Symbol('p') in coords:
+            raise ValueError(
+                "The coordinate 'p' is reserved and cannot be used."
+            )
+
         super().__init__(dim, Pi, Matrix.zeros(dim, 1), coords)
 
     @property
@@ -431,3 +441,238 @@ class poisson(jacobi):
             True if C is a Casimir function, False otherwise.
         """
         return super().is_Casimir(C)
+
+    def bi_realization(self, order=4):
+
+        # space coordinates
+        x = list(self.coords)
+        n = len(x)
+
+        # Cotangent coordinates
+        p = sp.symbols(f'p0:{n}')
+        eps = sp.Symbol('epsilon')
+
+        if self.is_poisson() != True:
+            return "This is not a Poisson structure."
+
+        Pi = self.Lambda
+
+        # Poisson spray:
+        # V = - Pi^{ij} p_i d/dx_j
+        def V(expr):
+            return sum(
+                -Pi[i, j] * p[i] * sp.diff(expr, x[j])
+                for i in range(n)
+                for j in range(n)
+            )
+
+        # Compute V^k(x_j)/(k+1)!
+        # the flow phi^V* x_j = x^j + tV(x^j) + t^2V^2(x^j)/2! + ... = exp(tV)
+        flow_terms = []
+
+        for j in range(n):
+            term = x[j]
+            terms_j = [term]
+
+            for k in range(1, order + 1):
+                term = V(term)
+                terms_j.append(term / sp.factorial(k + 1))
+
+            flow_terms.append(terms_j)
+
+        # Recursive construction of alpha
+        # alpha_eps = x + eps*a_1 + eps^2*a_2 + eps^3*a_3 + ...
+        alpha = sp.Matrix(x)
+
+        for k in range(1, order + 1):
+
+            alpha_subs = {
+                x[j]: alpha[j] for j in range(n)
+            }
+
+            new_coeffs = []
+
+            # each coeficient is such that
+            # phi_eps(alpha_eps(x,p),p) = x
+            for j in range(n):
+
+                # phi_epsilon(alpha, p)
+                phi_j = alpha[j]
+
+                for r in range(1, k + 1):
+                    term = flow_terms[j][r].subs(
+                        alpha_subs, simultaneous=True
+                    )
+                    phi_j += eps**r * term
+
+                # Coefficient a_k of epsilon^k
+                residual = sp.series(
+                    phi_j, eps, 0, k + 1
+                ).removeO().expand().coeff(eps, k)
+
+                new_coeffs.append(-residual)
+
+            # Add the new coefficient
+            alpha += eps**k * sp.Matrix(new_coeffs)
+
+        alpha_hat = alpha.applyfunc(
+            lambda expr: sp.collect(
+                sp.expand(expr), eps
+            )
+        )
+
+        # beta_epsilon(x,p) = alpha_epsilon(x,-p)
+        beta_hat = alpha_hat.subs(
+            {p[i]: -p[i] for i in range(n)},
+            simultaneous=True
+        )
+
+        momentum_coords = list(p)
+
+        return alpha_hat, beta_hat, momentum_coords
+
+    def compute_S_coefficients(self, H, alpha, momentum_coords, order):
+        """
+        Computes S_1, ..., S_order recursively.
+
+        Parameters
+        ----------
+        H_hat : sympy expression
+            Hamiltonian function.
+        alpha : sympy.Matrix
+            Approximate realization map alpha(x, p).
+        coords : list or tuple
+            Coordinates on the manifold.
+        momentum_coords : list or tuple
+            Cotangent coordinates.
+        order : int
+            Highest coefficient to compute.
+
+        Returns
+        -------
+        list
+            [S_1, S_2, ..., S_order]
+        """
+
+        s = sp.Symbol('s')
+
+        # Step 1: S_0 = 0 and S_1(x) = H(x)
+        S = [None, H]
+
+        # Compute the remaining coefficients
+        for i in range(1, order):
+
+            # S_s^(i) = sum_{j=1}^i s^j S_j
+            S_s = sum(
+                s**j * S[j]
+                for j in range(1, i + 1)
+            )
+
+            # Compute d_x S_s^(i)
+            dS = sp.Matrix([
+                sp.diff(S_s, x)
+                for x in self.coords
+            ])
+
+            # Substitute d_x S_s^(i) into alpha(x, p)
+            alpha_eval = alpha.subs(
+                dict(zip(momentum_coords, dS)),
+                simultaneous=True
+            )
+
+            # Evaluate H at alpha(d_x S_s^(i))
+            H_eval = H.subs(
+                dict(zip(self.coords, alpha_eval)),
+                simultaneous=True
+            )
+
+            # S_(i+1) = 1/(i+1)! * d^i/ds^i at s=0
+            S_next = (
+                sp.diff(H_eval, s, i)
+                .subs(s, 0)
+                / sp.factorial(i + 1)
+            )
+
+            S.append(sp.simplify(sp.expand(S_next), rational=True))
+
+        return S[1:]
+
+# Utilis
+
+def vf_visualization(vf, coords, grid=20, x_lim=[-5, 5], y_lim=[-5, 5], z_lim=None):
+
+    if len(vf) != len(coords):
+        return "The dimension of the vector field and coordnates do not match."
+
+    if len(vf) not in [2, 3]:
+        return "This function only works on 2- or 3-dimensions."
+
+    vf_func = sp.lambdify(coords, vf, 'numpy')
+    x_vals = np.linspace(x_lim[0], x_lim[1], grid)
+    y_vals = np.linspace(y_lim[0], y_lim[1], grid)
+
+    if len(vf) == 2:
+        # create mesh
+        x_grid, y_grid = np.meshgrid(x_vals, y_vals)
+
+        # evaluate vector field
+        vf_values = vf_func(x_grid, y_grid)
+
+        vf_x = np.asarray(vf_values[0], dtype=float).squeeze()
+        vf_y = np.asarray(vf_values[1], dtype=float).squeeze()
+
+        # normalize
+        norm = np.sqrt(vf_x**2 + vf_y**2)
+        norm[norm == 0] = 1
+
+        vf_x_norm = vf_x / norm
+        vf_y_norm = vf_y / norm
+
+        # plot
+
+        plt.figure(figsize=(7, 7))
+        plt.quiver(x_grid, y_grid, vf_x_norm, vf_y_norm)
+
+        plt.xlabel(coords[0])
+        plt.ylabel(coords[1])
+        plt.title('Vector Field')
+        plt.axis('equal')
+        plt.grid()
+        plt.show()
+
+    if len(vf) == 3:
+        if z_lim is None:
+            z_lim = [-5, 5]
+
+        # create z-grid
+        z_vals = np.linspace(z_lim[0], z_lim[1], grid)
+
+        x_grid, y_grid, z_grid = np.meshgrid(x_vals, y_vals, z_vals)
+
+        # evaluate the vector field
+        vf_x, vf_y, vf_z = vf_func(x_grid, y_grid, z_grid)
+
+        vf_x = np.asarray(vf_x, dtype=float).reshape(x_grid.shape)
+        vf_y = np.asarray(vf_y, dtype=float).reshape(y_grid.shape)
+        vf_z = np.asarray(vf_z, dtype=float).reshape(z_grid.shape)
+
+        # Create 3D figure
+        fig = plt.figure(figsize=(7, 7))
+        ax = fig.add_subplot(111, projection='3d')
+
+        # Plot vector field
+        ax.quiver(
+            x_grid, y_grid, z_grid,
+            vf_x, vf_y, vf_z,
+            length=0.4,
+            normalize=True
+        )
+
+        ax.set_xlabel(coords[0])
+        ax.set_ylabel(coords[1])
+        ax.set_zlabel(coords[2])
+
+        plt.show()
+
+
+
