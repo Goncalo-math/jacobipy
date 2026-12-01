@@ -9,10 +9,10 @@ def symplectic(n):
     I = sp.eye(n)
     Z = sp.zeros(n)
     Pi = sp.Matrix([[Z, I], [-I, Z]])
-    q = sp.symbols(f"q1:{n + 1}")
-    p = sp.symbols(f"p1:{n + 1}")
+    x = sp.symbols(f"x1:{n + 1}")
+    y = sp.symbols(f"y1:{n + 1}")
 
-    return poisson(dim=2 * n, Pi=Pi, coords=list(q) + list(p))
+    return poisson(dim=2 * n, Pi=Pi, coords=list(x) + list(y))
 
 def Lotka_Volterra(n, A, coords = None):
     """
@@ -25,7 +25,7 @@ def Lotka_Volterra(n, A, coords = None):
         raise ValueError("The length of coords must be equal to %d." % n)
     if A.shape != (n, n):
         raise ValueError("The shape of A must be (%d, %d)." % (n, n))
-
+    
     if any(
             (A[i, j] + A[j, i]) != 0
             for i in range(n)
@@ -67,11 +67,11 @@ def contact(n, coords = None):
     """
 
     if coords is None:
-        q = sp.symbols(f'q1:{n+1}')
-        p = sp.symbols(f'p1:{n+1}')
+        x = sp.symbols(f'x1:{n+1}')
+        y = sp.symbols(f'y1:{n+1}')
         z = sp.symbols('z')
 
-        coords = q + p + (z,)
+        coords = x + y + (z,)
 
     if len(coords) != 2 * n + 1:
         raise ValueError("The length of coords must be equal to %d." % (2 * n + 1))
@@ -133,8 +133,11 @@ def jacobi_four_dimensional(coords = None):
     if len(coords) != 4:
         raise ValueError("The length of coords must be equal to 4.")
 
-    Lambda = sp.Matrix([[0, sp.cos(coords[2]), 0, 0], [-sp.cos(coords[2]), 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]])
-    E = sp.Matrix([[sp.exp(coords[3])*coords[1]], [sp.exp(coords[3])*coords[0]], [0], [0]])
+    Lambda = sp.Matrix([[0, 0, sp.cos(coords[1]), 0],
+                        [ 0, 0, 0, 0],
+                        [-sp.cos(coords[1]),0, 0,  0], 
+                        [0, 0, 0, 0]])
+    E = sp.Matrix([[sp.exp(coords[3])*coords[2]],  [0],[sp.exp(coords[3])*coords[0]], [0]])
     return jacobi(dim=4, Lambda=Lambda, E=E, coords=coords)
 
 def jacobi_Lotka_Volterra(a, d, f, Gamma = 0,coords = None):
