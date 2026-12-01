@@ -97,66 +97,66 @@ class PHIntegrator():
             Numerical value substituted for the symbol ``epsilon`` in ``S``,
             ``alpha`` and ``beta``. It is also the time-rescaling factor
             (see ``h``). Symbols with other names are left untouched.
-    Integrate the Hamiltonian system with the Jacobi Hamiltonian Integrator (JHI).
-
-    Each step uses the truncated generating function S^(k) = sum_j h^j S_j
-    and the (exact or approximate) bi-realization (alpha, beta):
-
-        1. solve  alpha(y_n, sum_j h^j grad S_j(y_n)) = x_n   for y_n  (implicit)
-        2. update x_{n+1} = beta(y_n, sum_j h^j grad S_j(y_n))
-
-    The order of the method is the number of coefficients S_j stored in
-    ``self.S``. The implicit equation is solved numerically with
-    ``scipy.optimize.root``, using x_n as the initial guess.
-
-    Parameters
-    ----------
-    x0 : array_like, shape (n,)
-        Initial condition, with n = len(self.coords).
-    tspan : tuple (t0, tf)
-        Integration interval in physical time.
-    h : float
-        Step size in the rescaled time s = t / epsilon_value. The physical
-        step is therefore h * epsilon_value.
-    epsilon_value : float, default 0.1
-        Numerical value substituted for the symbol ``epsilon`` in ``S``,
-        ``alpha`` and ``beta``. It is also the time-rescaling factor
-        (see ``h``). Symbols with other names are left untouched.
-    use_jacobian : bool, default True
-        If True, the analytic Jacobian of alpha with respect to y is
-        generated symbolically and passed to the nonlinear solver.
-        Otherwise the solver approximates it by finite differences.
-    tol : float, default 1e-12
-        Tolerance passed to ``scipy.optimize.root``.
-
-    Returns
-    -------
-    times : ndarray, shape (n_steps + 1,)
-        Time grid in physical time, from t0 to tf.
-    trajectory : ndarray, shape (n_steps + 1, n)
-        Numerical solution; ``trajectory[k]`` is the state at ``times[k]``.
-
-    Raises
-    ------
-    ValueError
-        If len(x0) != n, or if after substituting the momenta there remain
-        free symbols (parameters without a numerical value) in the equations.
-    RuntimeError
-        If the implicit equation cannot be solved at some step (the solver
-        fails and the residual is above 1e-10 * (1 + max|x_n|)).
-
-    Notes
-    -----
-    The symbolic expressions are lambdified once, outside the time loop
-    (with common-subexpression elimination), so the cost per step is that of
-    the numerical solve.
-
-    Known issue: if (tf - t0)/epsilon_value is not a multiple of h, an extra
-    step is added and ``times[-1]`` is set to tf, but that step still uses the
-    full size h instead of the remainder ``rem``. The last point therefore
-    corresponds to time t0 + n_steps*h*epsilon, not to tf. To fix it, pass
-    ``rem`` to the last step.
-    """
+        Integrate the Hamiltonian system with the Jacobi Hamiltonian Integrator (JHI).
+    
+        Each step uses the truncated generating function S^(k) = sum_j h^j S_j
+        and the (exact or approximate) bi-realization (alpha, beta):
+    
+            1. solve  alpha(y_n, sum_j h^j grad S_j(y_n)) = x_n   for y_n  (implicit)
+            2. update x_{n+1} = beta(y_n, sum_j h^j grad S_j(y_n))
+    
+        The order of the method is the number of coefficients S_j stored in
+        ``self.S``. The implicit equation is solved numerically with
+        ``scipy.optimize.root``, using x_n as the initial guess.
+    
+        Parameters
+        ----------
+        x0 : array_like, shape (n,)
+            Initial condition, with n = len(self.coords).
+        tspan : tuple (t0, tf)
+            Integration interval in physical time.
+        h : float
+            Step size in the rescaled time s = t / epsilon_value. The physical
+            step is therefore h * epsilon_value.
+        epsilon_value : float, default 0.1
+            Numerical value substituted for the symbol ``epsilon`` in ``S``,
+            ``alpha`` and ``beta``. It is also the time-rescaling factor
+            (see ``h``). Symbols with other names are left untouched.
+        use_jacobian : bool, default True
+            If True, the analytic Jacobian of alpha with respect to y is
+            generated symbolically and passed to the nonlinear solver.
+            Otherwise the solver approximates it by finite differences.
+        tol : float, default 1e-12
+            Tolerance passed to ``scipy.optimize.root``.
+    
+        Returns
+        -------
+        times : ndarray, shape (n_steps + 1,)
+            Time grid in physical time, from t0 to tf.
+        trajectory : ndarray, shape (n_steps + 1, n)
+            Numerical solution; ``trajectory[k]`` is the state at ``times[k]``.
+    
+        Raises
+        ------
+        ValueError
+            If len(x0) != n, or if after substituting the momenta there remain
+            free symbols (parameters without a numerical value) in the equations.
+        RuntimeError
+            If the implicit equation cannot be solved at some step (the solver
+            fails and the residual is above 1e-10 * (1 + max|x_n|)).
+    
+        Notes
+        -----
+        The symbolic expressions are lambdified once, outside the time loop
+        (with common-subexpression elimination), so the cost per step is that of
+        the numerical solve.
+    
+        Known issue: if (tf - t0)/epsilon_value is not a multiple of h, an extra
+        step is added and ``times[-1]`` is set to tf, but that step still uses the
+        full size h instead of the remainder ``rem``. The last point therefore
+        corresponds to time t0 + n_steps*h*epsilon, not to tf. To fix it, pass
+        ``rem`` to the last step.
+        """
         n = len(self.coords)
         if len(x0) != n:
             raise ValueError(
